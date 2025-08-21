@@ -1,40 +1,85 @@
-// QuizPage.jsx
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export default function QuizPage() {
-  const questions = [
-    {
-      question: "What is the capital of France?",
-      options: ["Berlin", "Madrid", "Paris", "Rome"],
-      answer: "Paris",
-    },
-    {
-      question: "Which language runs in a web browser?",
-      options: ["Java", "C", "Python", "JavaScript"],
-      answer: "JavaScript",
-    },
-    {
-      question: "Who developed React.js?",
-      options: ["Google", "Facebook", "Microsoft", "Amazon"],
-      answer: "Facebook",
-    },
-  ];
-
+  const [questions, setQuestions] = useState([]);
   const [current, setCurrent] = useState(0);
   const [score, setScore] = useState(0);
   const [showScore, setShowScore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState("");
 
-  const handleAnswerClick = (selected) => {
-    if (selected === questions[current].answer) {
-      setScore(score + 1);
+  useEffect(() => {
+    async function fetchQuestions() {
+      try {
+        const res = await fetch("http://localhost:5000/api/quiz", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stdClass: "10", difficulty: "Intermediate" }),
+        });
+        const data = await res.json();
+
+        if (data && data.question) {
+          setQuestions([data]);
+        } else if (Array.isArray(data)) {
+          setQuestions(data);
+        }
+      } catch (err) {
+        console.error("Error fetching questions:", err);
+      } finally {
+        setLoading(false);
+      }
     }
-    const nextQ = current + 1;
-    if (nextQ < questions.length) {
-      setCurrent(nextQ);
-    } else {
-      setShowScore(true);
+    fetchQuestions();
+  }, []);
+
+  const handleAnswerClick = async (selected) => {
+    const currentQ = questions[current];
+    try {
+      const res = await fetch("http://localhost:5000/api/quiz/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          selectedAnswer: selected,
+          correctAnswer: currentQ.answer,
+        }),
+      });
+      const result = await res.json();
+
+      if (result.correct) {
+        setFeedback("✅ Correct!");
+        setScore(score + 1);
+        setTimeout(() => {
+          setFeedback("");
+          const nextQ = current + 1;
+          if (nextQ < questions.length) {
+            setCurrent(nextQ);
+          } else {
+            setShowScore(true);
+          }
+        }, 1000); // move to next after 1 sec
+      } else {
+        setFeedback("❌ Wrong, try again!");
+      }
+    } catch (err) {
+      console.error("Error checking answer:", err);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gray-100">
+        <p className="text-xl font-semibold">Loading questions...</p>
+      </div>
+    );
+  }
+
+  if (!questions.length) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gray-100">
+        <p className="text-xl text-red-500 font-semibold">No questions found ❌</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
@@ -62,6 +107,15 @@ export default function QuizPage() {
                 </button>
               ))}
             </div>
+            {feedback && (
+              <p
+                className={`mt-4 font-semibold ${
+                  feedback.includes("Correct") ? "text-green-600" : "text-red-600"
+                }`}
+              >
+                {feedback}
+              </p>
+            )}
             <p className="mt-4 text-gray-500">
               Question {current + 1} of {questions.length}
             </p>
